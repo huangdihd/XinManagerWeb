@@ -35,17 +35,24 @@
     <div class="hotbar-overlay" v-if="connected">
       <div class="hotbar-row">
         <div
-          v-for="i in 9"
-          :key="i"
+          v-for="(slot, idx) in HOTBAR"
+          :key="slot"
           class="hotbar-slot"
-          :class="{ selected: heldSlot === i - 1 }"
-          @click="clickSlot(i - 1)"
-          @click.right.prevent="rclickSlot(i - 1)"
+          :class="{ selected: heldSlot === idx }"
+          @click="onSlotClick(slot, $event)"
+          @click.right.prevent="onSlotRight(slot)"
         >
-          <div class="slot-number">{{ i === 10 ? 0 : i }}</div>
-          <div class="slot-item" v-if="inventorySlots[i - 1]">
-            <span class="item-name">{{ inventorySlots[i - 1].displayName }}</span>
-            <span class="item-count" v-if="inventorySlots[i - 1].count > 1">{{ inventorySlots[i - 1].count }}</span>
+          <div class="slot-number">{{ idx + 1 }}</div>
+          <div class="slot-item" v-if="inventorySlots[slot]">
+            <img
+              v-if="!iconFailed.has(inventorySlots[slot].name)"
+              class="item-icon"
+              :src="iconSrc(inventorySlots[slot].name)"
+              :title="inventorySlots[slot].displayName"
+              @error="onIconErr($event, inventorySlots[slot].name)"
+            />
+            <span v-else class="item-name">{{ inventorySlots[slot].displayName }}</span>
+            <span class="item-count" v-if="inventorySlots[slot].count > 1">{{ inventorySlots[slot].count }}</span>
           </div>
         </div>
         <button class="expand-btn" @click="invExpanded = !invExpanded" title="展开背包">
@@ -57,33 +64,54 @@
       <div class="inventory-panel" v-if="invExpanded">
         <div class="inv-grid">
           <div
-            v-for="i in 27"
-            :key="'inv_' + i"
+            v-for="slot in MAIN"
+            :key="'inv_' + slot"
             class="inv-slot"
-            :class="{ selected: heldSlot === i + 8 }"
-            @click="clickSlot(i + 8)"
-            @click.right.prevent="rclickSlot(i + 8)"
+            @click="onSlotClick(slot, $event)"
+            @click.right.prevent="onSlotRight(slot)"
           >
-            <div class="slot-item" v-if="inventorySlots[i + 8]">
-              <span class="item-name">{{ inventorySlots[i + 8].displayName }}</span>
-              <span class="item-count" v-if="inventorySlots[i + 8].count > 1">{{ inventorySlots[i + 8].count }}</span>
+            <div class="slot-item" v-if="inventorySlots[slot]">
+              <img
+                v-if="!iconFailed.has(inventorySlots[slot].name)"
+                class="item-icon"
+                :src="iconSrc(inventorySlots[slot].name)"
+                :title="inventorySlots[slot].displayName"
+                @error="onIconErr($event, inventorySlots[slot].name)"
+              />
+              <span v-else class="item-name">{{ inventorySlots[slot].displayName }}</span>
+              <span class="item-count" v-if="inventorySlots[slot].count > 1">{{ inventorySlots[slot].count }}</span>
             </div>
           </div>
         </div>
         <div class="armor-row">
           <div
-            v-for="(i, idx) in [39, 38, 37, 36]"
-            :key="'armor_' + i"
+            v-for="slot in ARMOR"
+            :key="'armor_' + slot"
             class="inv-slot armor"
-            @click.right.prevent="rclickSlot(i)"
+            @click="onSlotClick(slot, $event)"
+            @click.right.prevent="onSlotRight(slot)"
           >
-            <div class="slot-item" v-if="inventorySlots[i]">
-              <span class="item-name">{{ inventorySlots[i].displayName }}</span>
+            <div class="slot-item" v-if="inventorySlots[slot]">
+              <img
+                v-if="!iconFailed.has(inventorySlots[slot].name)"
+                class="item-icon"
+                :src="iconSrc(inventorySlots[slot].name)"
+                :title="inventorySlots[slot].displayName"
+                @error="onIconErr($event, inventorySlots[slot].name)"
+              />
+              <span v-else class="item-name">{{ inventorySlots[slot].displayName }}</span>
             </div>
           </div>
-          <div class="inv-slot offhand" @click.right.prevent="rclickSlot(40)">
-            <div class="slot-item" v-if="inventorySlots[40]">
-              <span class="item-name">{{ inventorySlots[40].displayName }}</span>
+          <div class="inv-slot offhand" @click="onSlotClick(45, $event)" @click.right.prevent="onSlotRight(45)">
+            <div class="slot-item" v-if="inventorySlots[45]">
+              <img
+                v-if="!iconFailed.has(inventorySlots[45].name)"
+                class="item-icon"
+                :src="iconSrc(inventorySlots[45].name)"
+                :title="inventorySlots[45].displayName"
+                @error="onIconErr($event, inventorySlots[45].name)"
+              />
+              <span v-else class="item-name">{{ inventorySlots[45].displayName }}</span>
             </div>
           </div>
         </div>
@@ -96,7 +124,13 @@
       v-if="carriedItem"
       :style="{ left: cursorX + 'px', top: cursorY + 'px' }"
     >
-      <span class="item-name">{{ carriedItem.displayName }}</span>
+      <img
+        v-if="!iconFailed.has(carriedItem.name)"
+        class="item-icon"
+        :src="iconSrc(carriedItem.name)"
+        @error="onIconErr($event, carriedItem.name)"
+      />
+      <span v-else class="item-name">{{ carriedItem.displayName }}</span>
       <span class="item-count" v-if="carriedItem.count > 1">{{ carriedItem.count }}</span>
     </div>
   </div>
@@ -188,13 +222,37 @@ interface InventoryItem {
   count: number
   enchants: { name: string; level: number }[]
 }
+// inventorySlots is indexed by raw window-0 container slot:
+//   0 craft out, 1-4 craft, 5-8 armor, 9-35 main, 36-44 hotbar, 45 offhand
 const inventorySlots = ref<(InventoryItem | null)[]>(Array(46).fill(null))
 const heldSlot = ref(0)
 const invExpanded = ref(false)
 
+// UI groupings -> container slots
+const HOTBAR = [36, 37, 38, 39, 40, 41, 42, 43, 44]
+const MAIN = Array.from({ length: 27 }, (_, i) => 9 + i)
+const ARMOR = [5, 6, 7, 8] // helmet, chestplate, leggings, boots
+
 const carriedItem = ref<InventoryItem | null>(null)
 const cursorX = ref(0)
 const cursorY = ref(0)
+
+// ---- item icons (fall back items/ -> blocks/ -> text) ----
+// Textures are 1.21.8 (closest set to the 1.21.11 server in minecraft-assets).
+const ICON_VER = '1.21.8'
+const iconFailed = reactive(new Set<string>())
+function iconSrc(name: string): string {
+  return `/viewer/textures/${ICON_VER}/items/${name}.png`
+}
+function onIconErr(e: Event, name: string): void {
+  const img = e.target as HTMLImageElement
+  if (img.dataset.fallback !== 'blocks') {
+    img.dataset.fallback = 'blocks'
+    img.src = `/viewer/textures/${ICON_VER}/blocks/${name}.png`
+  } else {
+    iconFailed.add(name) // no texture in either folder -> show text
+  }
+}
 
 function onMouseMove(e: MouseEvent): void {
   cursorX.value = e.clientX + 8
@@ -213,20 +271,15 @@ function onKeyDown(e: KeyboardEvent): void {
 
   if (e.key === 'q' || e.key === 'Q') {
     e.preventDefault()
+    const dropAll = e.ctrlKey || e.metaKey
     if (carriedItem.value) {
-      const dropAll = e.ctrlKey || e.metaKey
-      const count = dropAll ? carriedItem.value.count : 1
-      inventoryAction('/inventory/dropCursor', { count })
-      if (carriedItem.value.count <= count) carriedItem.value = null
-      else carriedItem.value = { ...carriedItem.value, count: carriedItem.value.count - count }
+      // cursor stack: left-click-outside (button 0) drops all, right (1) drops one
+      inventoryAction('/inventory/dropCursor', { button: dropAll ? 0 : 1 })
     } else {
-      const dropAll = e.ctrlKey || e.metaKey
       inventoryAction('/inventory/drop', { slot: heldSlot.value, ctrlDrop: dropAll })
     }
     return
   }
-
-  if (e.key === 'Escape') carriedItem.value = null
 }
 
 // ====================================================================
@@ -258,14 +311,50 @@ function chunkKey(cx: number, cz: number): string {
 }
 
 function handleWorldInfo(msg: any): void {
-  worldMinY = msg.minY ?? -64
-  worldMaxY = msg.maxY ?? 319
+  const newMinY = msg.minY ?? -64
+  const newMaxY = msg.maxY ?? 319
+  // A world_info that arrives after init with different bounds means the bot
+  // changed dimension/server (e.g. lobby minY=0 -> game minY=-64). The old
+  // chunks were built for the old height, so wipe and rebuild.
+  const changed = worldInitDone && (newMinY !== worldMinY || newMaxY !== worldMaxY)
+  worldMinY = newMinY
+  worldMaxY = newMaxY
   worldHeight = worldMaxY - worldMinY + 1
   worldInitDone = true
-  console.log('[viewer] world_info minY=%d maxY=%d height=%d', worldMinY, worldMaxY, worldHeight)
+  console.log('[viewer] world_info minY=%d maxY=%d height=%d changed=%s', worldMinY, worldMaxY, worldHeight, changed)
+  if (changed) resetViewerWorld()
 }
 
+// Tear down all chunks + entities and re-init the renderer/workers so the
+// world re-meshes with the current worldMinY/worldHeight.
+function resetViewerWorld(): void {
+  if (!viewer) return
+  for (const id of entitySizeCache.keys()) viewer.entities.update({ id, delete: true })
+  if (botMarker) viewer.entities.update({ id: -1, delete: true })
+  entitySizeCache.clear()
+  entityTargets.clear()
+  entityCurrent.clear()
+  botMarker = null
+  pendingChunks.clear()
+  loadedColumns.clear()
+  chunkCount.value = 0
+  viewer.world.loadedChunks = {}
+  // resetWorld() clears section meshes + resets workers; setVersion re-sends
+  // version + blockStates so the workers can mesh the new world.
+  viewer.setVersion(MC_VERSION)
+}
+
+// Incoming chunks are buffered and processed nearest-to-bot first so the world
+// fills in from the center outward instead of in (HashMap) arrival order.
+const pendingChunks = new Map<string, any>()
+let botChunkX = 0
+let botChunkZ = 0
+
 function handleChunk(msg: any): void {
+  pendingChunks.set(chunkKey(msg.x, msg.z), msg)
+}
+
+function applyChunk(msg: any): void {
   if (!viewer) return
   const x = msg.x * 16
   const z = msg.z * 16
@@ -286,8 +375,28 @@ function handleChunk(msg: any): void {
   chunkCount.value = loadedColumns.size
 }
 
+// Process up to `budget` of the closest pending chunks (called once per frame).
+function drainChunks(budget = 8): void {
+  if (!viewer || pendingChunks.size === 0) return
+  for (let n = 0; n < budget && pendingChunks.size > 0; n++) {
+    let bestKey: string | null = null
+    let bestDist = Infinity
+    for (const [key, m] of pendingChunks) {
+      const dx = m.x - botChunkX
+      const dz = m.z - botChunkZ
+      const d = dx * dx + dz * dz
+      if (d < bestDist) { bestDist = d; bestKey = key }
+    }
+    if (bestKey === null) break
+    const m = pendingChunks.get(bestKey)
+    pendingChunks.delete(bestKey)
+    applyChunk(m)
+  }
+}
+
 function handleUnload(msg: any): void {
   if (!viewer) return
+  pendingChunks.delete(chunkKey(msg.x, msg.z))
   if (loadedColumns.delete(chunkKey(msg.x, msg.z))) {
     viewer.removeColumn(msg.x * 16, msg.z * 16)
     chunkCount.value = loadedColumns.size
@@ -316,37 +425,50 @@ function toEntity(msg: any): any {
   }
 }
 
+// Write an entity's transform straight onto its mesh. We deliberately bypass
+// prismarine-viewer's entities.update(pos), which starts a 50ms TWEEN every
+// call — spamming it per frame stacks overlapping tweens (including ones from
+// the mesh's initial (0,0,0)), making entities "slide in from origin".
+function setEntityTransform(id: number, x: number, y: number, z: number, yaw: number): void {
+  const mesh = viewer?.entities?.entities?.[id]
+  if (mesh) {
+    mesh.position.set(x, y, z)
+    mesh.rotation.y = yaw
+  }
+}
+
 function handleEntityAdd(msg: any): void {
   if (!viewer) return
   const e = toEntity(msg)
   entitySizeCache.set(msg.id, { w: e.width, h: e.height })
-  const pos = { x: msg.x, y: msg.y, z: msg.z, yaw: THREE.MathUtils.degToRad(msg.yaw ?? 0) }
-  entityCurrent.set(msg.id, { ...pos })
-  viewer.entities.update(e)
+  const yaw = THREE.MathUtils.degToRad(msg.yaw ?? 0)
+  entityCurrent.set(msg.id, { x: msg.x, y: msg.y, z: msg.z, yaw })
+  entityTargets.delete(msg.id)
+  // If a nameless fallback box was already created (e.g. an entity_move arrived
+  // before this add), drop it so we can build the proper model with the name.
+  if (viewer.entities.entities[msg.id]) {
+    viewer.entities.update({ id: msg.id, delete: true })
+  }
+  // Create the mesh WITHOUT pos so it isn't tweened in from (0,0,0), then place
+  // it directly at its real position.
+  viewer.entities.update({ id: e.id, name: e.name, width: e.width, height: e.height, username: e.username })
+  setEntityTransform(msg.id, msg.x, msg.y, msg.z, yaw)
 }
 
 function handleEntityMove(msg: any): void {
   if (!viewer) return
-  // If entity_add never arrived, create a minimal fallback entry
+  const yaw = THREE.MathUtils.degToRad(msg.yaw ?? 0)
+  // If entity_add never arrived, create a minimal fallback box at the real spot
   if (!entitySizeCache.has(msg.id)) {
-    console.log('[viewer] creating fallback entity', msg.id, 'at', msg.x, msg.y, msg.z)
     entitySizeCache.set(msg.id, { w: 0.6, h: 1.8 })
-    const pos = { x: msg.x, y: msg.y, z: msg.z, yaw: THREE.MathUtils.degToRad(msg.yaw ?? 0) }
-    entityCurrent.set(msg.id, { ...pos })
-    viewer.entities.update({
-      id: msg.id,
-      pos,
-      width: 0.6,
-      height: 1.8,
-    })
+    entityCurrent.set(msg.id, { x: msg.x, y: msg.y, z: msg.z, yaw })
+    viewer.entities.update({ id: msg.id, width: 0.6, height: 1.8 })
+    setEntityTransform(msg.id, msg.x, msg.y, msg.z, yaw)
   }
-  // Store target for smooth interpolation
-  entityTargets.set(msg.id, {
-    x: msg.x, y: msg.y, z: msg.z,
-    yaw: THREE.MathUtils.degToRad(msg.yaw ?? 0),
-  })
+  // Store target; the animate loop lerps entityCurrent toward it.
+  entityTargets.set(msg.id, { x: msg.x, y: msg.y, z: msg.z, yaw })
   if (!entityCurrent.has(msg.id)) {
-    entityCurrent.set(msg.id, { x: msg.x, y: msg.y, z: msg.z, yaw: THREE.MathUtils.degToRad(msg.yaw ?? 0) })
+    entityCurrent.set(msg.id, { x: msg.x, y: msg.y, z: msg.z, yaw })
   }
 }
 
@@ -359,6 +481,9 @@ function handleEntityRemove(msg: any): void {
 
 function handlePos(msg: any): void {
   if (!viewer || !THREE) return
+  // Track the bot's chunk so pending chunks can be meshed nearest-first.
+  botChunkX = Math.floor(msg.x / 16)
+  botChunkZ = Math.floor(msg.z / 16)
   // Register bot as a player entity so it shows the real player model
   if (!botMarker) {
     botMarker = true as any
@@ -417,6 +542,7 @@ async function fetchInventory(): Promise<void> {
     for (const item of data.items) if (item) slots[item.slot] = item
     inventorySlots.value = slots
     heldSlot.value = data.heldSlot ?? 0
+    carriedItem.value = data.cursor ?? null
   } catch (_) { /* silent */ }
 }
 
@@ -432,49 +558,17 @@ async function inventoryAction(path: string, body?: any): Promise<void> {
   } catch (_) { /* silent */ }
 }
 
-function clickSlot(slot: number): void {
-  const slotItem = inventorySlots.value[slot]
-  const held = carriedItem.value
-  if (!held && !slotItem) return
-  if (!held && slotItem) {
-    carriedItem.value = { ...slotItem }
-    inventorySlots.value[slot] = null
-    return
-  }
-  if (held && !slotItem) {
-    inventorySlots.value[slot] = held
-    carriedItem.value = null
-    if (slot >= 0 && slot <= 8) inventoryAction('/inventory/heldSlot', { slot })
-    return
-  }
-  if (held && slotItem) {
-    carriedItem.value = { ...slotItem }
-    inventorySlots.value[slot] = held
-  }
+// Left click: pick up / place / swap a stack. Shift+click: quick-move.
+// slot is the raw container slot; the bot performs the real click and the
+// server resyncs the inventory (and cursor) back to us.
+function onSlotClick(slot: number, e: MouseEvent): void {
+  const mode = e.shiftKey ? 'quick' : 'pickup'
+  inventoryAction('/inventory/click', { slot, button: 0, mode })
 }
 
-function rclickSlot(slot: number): void {
-  const slotItem = inventorySlots.value[slot]
-  const held = carriedItem.value
-  if (!held && slotItem && slotItem.count > 1) {
-    const half = Math.ceil(slotItem.count / 2)
-    carriedItem.value = { ...slotItem, count: half }
-    inventorySlots.value[slot] = { ...slotItem, count: slotItem.count - half }
-    return
-  }
-  if (held && !slotItem) {
-    inventorySlots.value[slot] = { ...held, count: 1 }
-    if (held.count <= 1) carriedItem.value = null
-    else carriedItem.value = { ...held, count: held.count - 1 }
-    return
-  }
-  if (held && slotItem && held.id === slotItem.id) {
-    inventorySlots.value[slot] = { ...slotItem, count: slotItem.count + 1 }
-    if (held.count <= 1) carriedItem.value = null
-    else carriedItem.value = { ...held, count: held.count - 1 }
-    return
-  }
-  clickSlot(slot)
+// Right click: place one / pick up half / split.
+function onSlotRight(slot: number): void {
+  inventoryAction('/inventory/click', { slot, button: 1, mode: 'pickup' })
 }
 
 // ====================================================================
@@ -585,17 +679,19 @@ onMounted(async () => {
 
   function animate(): void {
     rafId = requestAnimationFrame(animate)
-    // Smooth entity interpolation
+    // Feed buffered chunks to the workers nearest-to-bot first (center-out).
+    drainChunks()
+    // Smooth entity interpolation — lerp toward the target and write the mesh
+    // transform directly (no per-frame tween spam, no slide-in from origin).
     for (const [id, target] of entityTargets) {
       const cur = entityCurrent.get(id)
-      const sz = entitySizeCache.get(id)
-      if (!cur || !sz) continue
+      if (!cur) continue
       const L = 0.3
       cur.x += (target.x - cur.x) * L
       cur.y += (target.y - cur.y) * L
       cur.z += (target.z - cur.z) * L
       cur.yaw += (target.yaw - cur.yaw) * L
-      viewer.entities.update({ id, pos: { x: cur.x, y: cur.y, z: cur.z }, width: sz.w, height: sz.h, yaw: cur.yaw })
+      setEntityTransform(id, cur.x, cur.y, cur.z, cur.yaw)
     }
     controls.update()
     viewer.update()
@@ -722,6 +818,13 @@ onUnmounted(() => {
   justify-content: center;
   width: 100%;
   height: 100%;
+}
+.item-icon {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 .item-name {
   font-size: 9px;
