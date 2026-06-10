@@ -371,13 +371,31 @@ function handlePos(msg: any): void {
       height: 1.8,
       username: 'Bot',
     })
+    // First fix: place the camera at a fixed offset from the bot. Without this
+    // the camera stays at its initial world-origin position and only the
+    // look-at target follows the bot, so large bot coordinates leave the
+    // camera arbitrarily far away.
+    if (controls) {
+      controls.target.set(msg.x, msg.y + 1.6, msg.z)
+      viewer.camera.position.set(msg.x, msg.y + 1.6 + 26, msg.z + 80)
+      controls.update()
+    }
   }
   viewer.entities.update({
     id: -1,
     pos: { x: msg.x, y: msg.y, z: msg.z },
     yaw: THREE.MathUtils.degToRad(msg.yaw ?? 0),
   })
-  if (controls) controls.target.lerp(new THREE.Vector3(msg.x, msg.y + 1.6, msg.z), 0.1)
+  // Follow the bot: shift the whole orbit rig (target + camera) by the bot's
+  // movement so the orbit distance stays constant regardless of coordinate
+  // magnitude, while still letting the user orbit/zoom freely.
+  if (controls) {
+    const desired = new THREE.Vector3(msg.x, msg.y + 1.6, msg.z)
+    const newTarget = controls.target.clone().lerp(desired, 0.2)
+    const delta = newTarget.clone().sub(controls.target)
+    controls.target.copy(newTarget)
+    viewer.camera.position.add(delta)
+  }
 }
 
 function handleInventoryUpdate(): void {
