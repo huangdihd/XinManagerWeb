@@ -358,6 +358,9 @@ function resetViewerWorld(): void {
 const pendingChunks = new Map<string, any>()
 let botChunkX = 0
 let botChunkZ = 0
+// pos 消息可能晚于（甚至缺于）初始区块推送；在那之前用已缓冲区块的
+// 质心当中心，否则中心退化为世界原点，看起来就不是从中间向外加载了。
+let hasBotPos = false
 
 function handleChunk(msg: any): void {
   pendingChunks.set(chunkKey(msg.x, msg.z), msg)
@@ -387,12 +390,21 @@ function applyChunk(msg: any): void {
 // Process up to `budget` of the closest pending chunks (called once per frame).
 function drainChunks(budget = 8): void {
   if (!viewer || pendingChunks.size === 0) return
+  let centerX = botChunkX
+  let centerZ = botChunkZ
+  if (!hasBotPos) {
+    let sumX = 0
+    let sumZ = 0
+    for (const m of pendingChunks.values()) { sumX += m.x; sumZ += m.z }
+    centerX = sumX / pendingChunks.size
+    centerZ = sumZ / pendingChunks.size
+  }
   for (let n = 0; n < budget && pendingChunks.size > 0; n++) {
     let bestKey: string | null = null
     let bestDist = Infinity
     for (const [key, m] of pendingChunks) {
-      const dx = m.x - botChunkX
-      const dz = m.z - botChunkZ
+      const dx = m.x - centerX
+      const dz = m.z - centerZ
       const d = dx * dx + dz * dz
       if (d < bestDist) { bestDist = d; bestKey = key }
     }
@@ -493,6 +505,7 @@ function handlePos(msg: any): void {
   // Track the bot's chunk so pending chunks can be meshed nearest-first.
   botChunkX = Math.floor(msg.x / 16)
   botChunkZ = Math.floor(msg.z / 16)
+  hasBotPos = true
   // Register bot as a player entity so it shows the real player model
   if (!botMarker) {
     botMarker = true as any
