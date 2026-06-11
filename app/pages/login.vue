@@ -18,7 +18,6 @@
 <script setup lang="ts">
 import LoginCard from "~~/composables/LoginCard.vue";
 import { useRouter } from 'vue-router'
-import { check } from '~~/api/auth'
 
 const router = useRouter()
 
@@ -36,34 +35,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <NGrid class="login-grid" cols="12">
-    <NGridItem
-        span="12"
-        md-span="8"
-        lg-span="6"
-        xl-span="4"
-        xxl-span="3"
-    >
-      <LoginCard class="login-card" />
-    </NGridItem>
-  </NGrid>
+  <div class="flex min-h-screen w-full items-center justify-center bg-gradient-to-br from-emerald-50 via-white to-teal-100 p-4 dark:from-gray-950 dark:via-gray-900 dark:to-emerald-950">
+    <LoginCard class="w-full max-w-md" />
+  </div>
 </template>
-
-<style scoped>
-.login-grid {
-  width: 100%;
-  height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.login-card {
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
-  border-radius: 12px;
-  overflow: hidden;
-  width: 100%;
-  max-width: 400px;
-  padding: 24px;
-}
-</style>

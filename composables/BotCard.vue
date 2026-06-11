@@ -17,7 +17,6 @@
 
 <script setup lang="ts">
 import { type BotStatus } from "../api/BotStatus";
-import {NCard} from "naive-ui";
 const props = defineProps({
       bot: {
         type: Object as () => BotStatus,
@@ -32,25 +31,31 @@ const server = computed(() => props.bot?.server)
 const available = computed(() => props.bot?.available)
 </script>
 <template>
-  <NCard bordered class="bot-card">
-    <h5 style="margin-bottom: -10px;margin-top: 0;color: grey ">{{url}}</h5>
-    <div v-if="available">
-      <p>用户名:<strong>{{name}}</strong></p>
-      <p>版本:<strong>{{version}}</strong></p>
-      <p style="margin-bottom: 0">服务器:<strong>{{server}}</strong></p>
+  <div class="flex h-full flex-col gap-3 rounded-xl border border-default bg-elevated/40 p-4 shadow-sm transition-shadow duration-200 hover:shadow-md">
+    <div class="flex items-center gap-3">
+      <div
+          class="flex size-10 shrink-0 items-center justify-center rounded-lg text-base font-bold text-white"
+          :class="available ? 'bg-gradient-to-br from-emerald-400 to-teal-600' : 'bg-gray-400 dark:bg-gray-600'"
+      >
+        {{ (name?.[0] ?? '?').toUpperCase() }}
+      </div>
+      <div class="min-w-0 flex-1">
+        <div class="truncate font-semibold text-highlighted">{{ available ? name : '未连接' }}</div>
+        <div class="truncate text-xs text-muted">{{ url }}</div>
+      </div>
+      <UBadge
+          :color="available ? 'success' : 'error'"
+          variant="subtle"
+          size="sm"
+          class="transition-opacity duration-200 group-hover:opacity-0"
+      >
+        {{ available ? '在线' : '离线' }}
+      </UBadge>
     </div>
-    <div v-else style="color: dimgray">
-      <p>当前机器人已离线</p>
-      <p>暂时无法连接</p>
-      <p style="margin-bottom: 0" >请检查机器人状态</p>
+    <div v-if="available" class="grid grid-cols-2 gap-2 text-sm">
+      <div class="truncate"><span class="text-muted">版本 </span><span class="font-medium text-default">{{ version }}</span></div>
+      <div class="truncate"><span class="text-muted">服务器 </span><span class="font-medium text-default">{{ server || '—' }}</span></div>
     </div>
-  </NCard>
+    <p v-else class="text-sm text-muted">无法连接到该机器人，请检查其运行状态</p>
+  </div>
 </template>
-<style scoped>
-.bot-card {
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
-  overflow: hidden;
-  width: 100%;
-  padding: 0;
-}
-</style>

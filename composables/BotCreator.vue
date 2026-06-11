@@ -17,8 +17,6 @@
 
 <script setup lang="ts">
 
-import {Eye, EyeOff} from "@vicons/ionicons5";
-import {NButton, NCard, NForm, NFormItem, NInput, NIcon, NAlert} from "naive-ui";
 import { ref } from 'vue'
 import { addBot } from "~~/api/bot";
 import type { BotStatus } from "~~/api/BotStatus";
@@ -72,53 +70,45 @@ function onSubmit() {
 </script>
 
 <template>
-  <NCard bordered class="creator-card">
-    <h1>添加Bot</h1>
-    <p>请输入Bot信息以添加</p>
+  <div class="flex flex-col gap-4 p-6">
+    <div>
+      <h2 class="text-lg font-semibold text-highlighted">添加Bot</h2>
+      <p class="mt-1 text-sm text-muted">输入xinRemote插件的连接信息以接入机器人</p>
+    </div>
 
-    <NForm ref="formRef" :model="{ url, token }" size="large" label-placement="top">
-      <NFormItem label="url" path="url">
-        <NInput
-          v-model:value="url"
+    <UFormField label="URL">
+      <UInput
+          v-model="url"
+          class="w-full"
           placeholder="输入xinRemote插件的url"
           @keyup.enter="onSubmit"
-        />
+      />
+    </UFormField>
+    <UFormField label="Token" help="可从bot运行目录下 remote_config.json 中获取">
+      <UInput
+          v-model="token"
+          class="w-full"
+          :type="showPassword ? 'text' : 'password'"
+          placeholder="输入xinRemote插件的token"
+          @keyup.enter="onSubmit"
+      >
+        <template #trailing>
+          <UButton
+              variant="link"
+              color="neutral"
+              size="sm"
+              :icon="showPassword ? 'i-lucide-eye-off' : 'i-lucide-eye'"
+              :aria-label="showPassword ? '隐藏token' : '显示token'"
+              @click="showPassword = !showPassword"
+          />
+        </template>
+      </UInput>
+    </UFormField>
 
-      </NFormItem>
-      <NFormItem label="token" path="token">
-        <NInput
-            v-model:value="token"
-            :type="showPassword ? 'text' : 'password'"
-            placeholder="输入xinRemote插件的token(可从bot运行目录下/remote_config.json中获取)"
-            @keyup.enter="onSubmit"
-        >
-          <template #suffix>
-            <NButton text @click="showPassword = !showPassword">
-              <NIcon>
-                <component :is="showPassword ? EyeOff : Eye" />
-              </NIcon>
-            </NButton>
-          </template>
-        </NInput>
-      </NFormItem>
+    <UAlert v-if="errorMsg" color="error" variant="subtle" :title="errorMsg" />
 
-      <NAlert style="margin-bottom: 26px" v-if="errorMsg" type="error" :show-icon="false">
-        {{ errorMsg }}
-      </NAlert>
-
-      <NButton type="primary" :loading="loading" block @click="onSubmit">
-        添加
-      </NButton>
-    </NForm>
-  </NCard>
+    <UButton block :loading="loading" @click="onSubmit">
+      添加
+    </UButton>
+  </div>
 </template>
-
-<style scoped>
-.creator-card {
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
-  overflow: hidden;
-  width: 100%;
-  max-width: 400px;
-  padding: 24px;
-}
-</style>

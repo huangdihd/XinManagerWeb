@@ -16,7 +16,9 @@
   -->
 
 <template>
-  <div class="viewer-root">
+  <!-- 注意：client 页面的根元素会丢失 scoped 样式的 data-v 属性，
+       所以这里用全局 Tailwind 工具类做尺寸定位，不要依赖 scoped CSS。 -->
+  <div ref="rootEl" class="viewer-root relative h-screen w-full overflow-hidden">
     <canvas ref="canvas" class="viewer-canvas" />
 
     <!-- loading / error overlay -->
@@ -162,9 +164,16 @@ let ws: WebSocket | null = null
 let authToken = ''
 let botBaseUrl = ''
 
+// Auto-reconnect: retry while the page is open, stop on unmount.
+const RECONNECT_DELAY = 3000
+let shouldReconnect = true
+let reconnectTimer: number | null = null
+let everConnected = false
+
 // ====================================================================
 //  Rendering (prismarine-viewer)
 // ====================================================================
+const rootEl = ref<HTMLDivElement>()
 const canvas = ref<HTMLCanvasElement>()
 let THREE: any
 let Vec3: any
@@ -581,12 +590,32 @@ function normUrl(raw: string): string {
 function connect(url: string, tok: string): void {
   authToken = tok
   botBaseUrl = normUrl(url)
+  openSocket()
+}
+
+function scheduleReconnect(): void {
+  if (!shouldReconnect) return
+  if (reconnectTimer !== null) return
+  statusText.value = `连接已断开，${RECONNECT_DELAY / 1000} 秒后重连…`
+  reconnectTimer = window.setTimeout(() => {
+    reconnectTimer = null
+    if (!shouldReconnect) return
+    statusText.value = '重新连接中…'
+    openSocket()
+  }, RECONNECT_DELAY)
+}
+
+function openSocket(): void {
   const httpUrl = new URL(botBaseUrl)
   const wsProto = httpUrl.protocol === 'https:' ? 'wss:' : 'ws:'
-  const worldUrl = `${wsProto}//${httpUrl.host}/world?token=${encodeURIComponent(tok)}`
+  const worldUrl = `${wsProto}//${httpUrl.host}/world?token=${encodeURIComponent(authToken)}`
 
   ws = new WebSocket(worldUrl)
   ws.onopen = () => {
+    // After a reconnect the server resends world_info + chunks from scratch;
+    // wipe the previous session's world so stale chunks/entities don't linger.
+    if (everConnected) resetViewerWorld()
+    everConnected = true
     connected.value = true
     statusText.value = 'ONLINE'
     statusColor.value = '#0f0'
@@ -596,6 +625,7 @@ function connect(url: string, tok: string): void {
     connected.value = false
     statusText.value = '连接已断开'
     statusColor.value = '#f00'
+    scheduleReconnect()
   }
   ws.onerror = () => {
     statusText.value = '连接错误'
@@ -652,7 +682,7 @@ onMounted(async () => {
 
   renderer = new THREE.WebGLRenderer({ canvas: canvas.value, antialias: false })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-  renderer.setSize(window.innerWidth, window.innerHeight)
+  renderer.setSize(viewWidth(), viewHeight())
 
   viewer = new Viewer(renderer)
   console.log('[viewer] Viewer constructed, workers=', viewer.world?.workers?.length)
@@ -719,14 +749,28 @@ onMounted(async () => {
   }
 })
 
+// The canvas sits next to the app sidebar, so size to the container (falling
+// back to the window before the ref is bound).
+function viewWidth(): number {
+  return rootEl.value?.clientWidth || window.innerWidth
+}
+function viewHeight(): number {
+  return rootEl.value?.clientHeight || window.innerHeight
+}
+
 function onResize(): void {
   if (!renderer || !viewer) return
-  viewer.camera.aspect = window.innerWidth / window.innerHeight
+  viewer.camera.aspect = viewWidth() / viewHeight()
   viewer.camera.updateProjectionMatrix()
-  renderer.setSize(window.innerWidth, window.innerHeight)
+  renderer.setSize(viewWidth(), viewHeight())
 }
 
 onUnmounted(() => {
+  shouldReconnect = false
+  if (reconnectTimer !== null) {
+    clearTimeout(reconnectTimer)
+    reconnectTimer = null
+  }
   window.removeEventListener('resize', onResize)
   window.removeEventListener('mousemove', onMouseMove)
   window.removeEventListener('keydown', onKeyDown)
@@ -738,12 +782,6 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.viewer-root {
-  width: 100vw;
-  height: 100vh;
-  overflow: hidden;
-  position: relative;
-}
 .viewer-canvas {
   display: block;
   width: 100%;

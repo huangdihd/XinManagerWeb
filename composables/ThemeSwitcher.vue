@@ -16,20 +16,26 @@
   -->
 
 <script setup lang="ts">
-import { NIcon, NSwitch } from 'naive-ui'
-import { MoonOutline, SunnyOutline } from '@vicons/ionicons5'
-import { useTheme } from '~~/composables/useTheme'
+const colorMode = useColorMode()
 
-const theme = useTheme()
+const isDark = computed(() => colorMode.value === 'dark')
 
-function toggleTheme() {
-  theme.value = theme.value === 'dark' ? 'light' : 'dark'
+function onToggle(value: boolean) {
+  colorMode.preference = value ? 'dark' : 'light'
 }
 </script>
 
 <template>
-  <NSwitch :value="theme === 'dark'" @update:value="toggleTheme">
-    <template #checked><NIcon><MoonOutline /></NIcon></template>
-    <template #unchecked><NIcon><SunnyOutline /></NIcon></template>
-  </NSwitch>
+  <ClientOnly>
+    <USwitch
+        :model-value="isDark"
+        unchecked-icon="i-lucide-sun"
+        checked-icon="i-lucide-moon"
+        size="lg"
+        @update:model-value="onToggle"
+    />
+    <template #fallback>
+      <USwitch size="lg" disabled />
+    </template>
+  </ClientOnly>
 </template>

@@ -21,13 +21,11 @@ import { useRoute } from 'vue-router'
 import {ref} from 'vue'
 import type { BotStatus } from '~~/api/BotStatus'
 import BotCard from "~~/composables/BotCard.vue";
-import {NGrid, NGridItem, NCard, NList, NListItem} from "naive-ui";
-import { useMessage } from 'naive-ui'
 import { useConfig } from "~~/composables/useConfig"
 import axios from "axios";
 
 const route = useRoute()
-const message = useMessage()
+const toast = useToast()
 const id = computed(() => Number(route.params.id))
 const router = useRouter()
 
@@ -45,10 +43,14 @@ const config = useConfig()
 
 let timerId: number | undefined
 
+function normUrl(raw: string): string {
+  return raw.includes('://') ? raw : `http://${raw}`
+}
+
 function connect_ws() {
   if (!connecting.value) return
 
-  const httpUrl = new URL(bot.value.url)
+  const httpUrl = new URL(normUrl(bot.value.url))
   httpUrl.protocol = httpUrl.protocol.replace('http', 'ws')
   const wsUrl = new URL('term', httpUrl)
   wsUrl.searchParams.set('token', bot.value.token)
@@ -76,25 +78,34 @@ async function refresh() {
   try {
     bot.value = await getBot(id.value);
   } catch (e) {
-    message.error(e.response?.data?.message || e.message || '获取机器人失败')
+    toast.add({
+      title: '获取机器人失败',
+      description: e.response?.data?.message || e.message || '获取机器人失败',
+      color: 'error',
+      icon: 'i-lucide-circle-x'
+    })
     await router.push('/bots')
+    return
   }
-  players.value = (await axios.get(
-      new URL("players", bot.value.url),
-      {
-        headers: {
-          "Authorization": `Bearer ${bot.value.token}`
+  // 玩家列表拉取失败（bot 离线等）不应中断页面其余功能（如终端初始化）
+  try {
+    players.value = (await axios.get(
+        new URL("players", normUrl(bot.value.url)),
+        {
+          headers: {
+            "Authorization": `Bearer ${bot.value.token}`
+          }
         }
-      }
-  ))
-  .data
-  console.log(players.value);
+    ))
+    .data
+  } catch {
+    players.value = []
+  }
 }
 
 onMounted(async () => {
   await refresh()
   timerId = setInterval(refresh, config.value.bots_fetch_interval)
-  console.log(bot.value);
   connecting.value = true
   const container = document.getElementById('terminal') as HTMLElement;
   if (!container) return;
@@ -155,53 +166,43 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <NGrid
-      style="padding:16px;height:calc(100vh - 32px);grid-template-rows:repeat(5,minmax(0,1fr));"
-      cols="4"
-      rows="5"
-      x-gap="16"
-      y-gap="16"
-  >
-    <NGridItem>
-      <BotCard style="box-shadow: none;width: 100%;height: 100%;" :bot="bot" />
-    </NGridItem>
-    <NGridItem style="grid-row: span 5;grid-column: span 3;">
-      <NCard>
-        <template #header>
-          <strong>终端</strong>
-        </template>
-        <ClientOnly>
-          <div style="height: 100%;" id="terminal" />
-        </ClientOnly>
-      </NCard>
-    </NGridItem>
-    <NGridItem style="grid-row: span 4;grid-column: span 1;">
-      <NCard
-          style="height: 100%; display: flex; flex-direction: column;"
-          :content-style="{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }"
+  <div class="grid h-screen grid-cols-4 grid-rows-5 gap-4 p-4">
+    <div class="flex flex-col gap-3">
+      <BotCard class="flex-1" :bot="bot" />
+      <UButton
+          v-if="bot.worldViewerAvailable"
+          block
+          variant="soft"
+          icon="i-lucide-globe"
+          @click="router.push(`/viewer/${id}`)"
       >
-        <template #header>
-          <strong>玩家列表</strong>
-        </template>
-        <NList class="hide-scrollbar" style="flex: 1; min-height: 0; overflow: auto;">
-          <NListItem v-for="player in players" :key="player.id">
-            {{ player.name }}
-          </NListItem>
-        </NList>
-      </NCard>
-
-    </NGridItem>
-  </NGrid>
+        查看世界
+      </UButton>
+    </div>
+    <UCard
+        class="col-span-3 row-span-5"
+        :ui="{ root: 'h-full flex flex-col', body: 'flex-1 min-h-0 p-3 sm:p-3' }"
+    >
+      <template #header>
+        <h3 class="font-semibold text-highlighted">终端</h3>
+      </template>
+      <ClientOnly>
+        <div class="h-full overflow-hidden rounded-lg" id="terminal" />
+      </ClientOnly>
+    </UCard>
+    <UCard
+        class="row-span-4"
+        :ui="{ root: 'h-full flex flex-col', body: 'flex-1 min-h-0 overflow-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden' }"
+    >
+      <template #header>
+        <h3 class="font-semibold text-highlighted">玩家列表</h3>
+      </template>
+      <ul class="divide-y divide-default">
+        <li v-for="player in players" :key="player.id" class="py-2 text-sm text-default">
+          {{ player.name }}
+        </li>
+      </ul>
+      <p v-if="players.length === 0" class="py-2 text-sm text-muted">暂无玩家</p>
+    </UCard>
+  </div>
 </template>
-
-<style scoped>
-
-.n-card {
-  height: 100%;
-}
-
-.hide-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-
-</style>

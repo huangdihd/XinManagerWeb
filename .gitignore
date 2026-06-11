@@ -22,3 +22,17 @@ logs
 .env
 .env.*
 !.env.example
+
+# Local runtime config (contains password hash & cookie secret)
+config.json
+
+# Local database & generated prisma client
+prisma/bots.db
+prisma/generated
+
+# Local tooling artifacts
+.codegraph
+tsconfig.tsbuildinfo
+
+# Stray reference sources
+xin/

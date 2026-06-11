@@ -18,33 +18,27 @@
 <script setup lang="ts">
 import { ref } from "vue"
 import { useRouter } from "vue-router"
-import {
-  NForm, NFormItem, NInput, NButton, NCard, NAlert, NIcon,
-  type FormInst, type FormRules
-} from "naive-ui"
-
-import { Eye, EyeOff } from '@vicons/ionicons5'
 
 import { login } from "~~/api/auth";
 
 const router = useRouter()
-const formRef = ref<FormInst | null>(null)
 const password = ref("")
 const showPassword = ref(false)
 const loading = ref(false)
 const errorMsg = ref("")
-
-const rules: FormRules = {
-  password: [
-    { required: true, message: "请输入管理密码", trigger: ["input", "blur"] },
-    { min: 8, message: "至少 8 位字符", trigger: ["input", "blur"] }
-  ]
-}
+const fieldError = ref("")
 
 const onSubmit = async () => {
   errorMsg.value = ""
-  await formRef.value?.validate()
-  if (formRef.value?.errors?.length) return
+  fieldError.value = ""
+  if (!password.value) {
+    fieldError.value = "请输入管理密码"
+    return
+  }
+  if (password.value.length < 8) {
+    fieldError.value = "至少 8 位字符"
+    return
+  }
 
   loading.value = true
   try {
@@ -59,35 +53,45 @@ const onSubmit = async () => {
 </script>
 
 <template>
-  <NCard bordered>
-    <h1>XinManager登录</h1>
-    <p>请输入管理密码以继续</p>
+  <UCard class="shadow-xl" :ui="{ body: 'p-8 sm:p-8' }">
+    <div class="flex flex-col gap-5">
+      <div class="flex flex-col items-center gap-3 text-center">
+        <div class="flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-400 to-teal-600 text-lg font-black text-white shadow-md">
+          X
+        </div>
+        <div>
+          <h1 class="text-xl font-bold text-highlighted">登录 Xin Manager</h1>
+          <p class="mt-1 text-sm text-muted">请输入管理密码以继续</p>
+        </div>
+      </div>
 
-    <NAlert v-if="errorMsg" type="error" :show-icon="false">
-      {{ errorMsg }}
-    </NAlert>
+      <UAlert v-if="errorMsg" color="error" variant="subtle" :title="errorMsg" />
 
-    <NForm ref="formRef" :model="{ password }" :rules="rules" size="large" label-placement="top">
-      <NFormItem label="密码" path="password">
-        <NInput
-            v-model:value="password"
+      <UFormField label="密码" :error="fieldError || undefined">
+        <UInput
+            v-model="password"
+            class="w-full"
+            size="lg"
             :type="showPassword ? 'text' : 'password'"
             placeholder="输入管理密码"
             @keyup.enter="onSubmit"
         >
-          <template #suffix>
-            <NButton text @click="showPassword = !showPassword">
-              <NIcon>
-                <component :is="showPassword ? EyeOff : Eye" />
-              </NIcon>
-            </NButton>
+          <template #trailing>
+            <UButton
+                variant="link"
+                color="neutral"
+                size="sm"
+                :icon="showPassword ? 'i-lucide-eye-off' : 'i-lucide-eye'"
+                :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                @click="showPassword = !showPassword"
+            />
           </template>
-        </NInput>
-      </NFormItem>
+        </UInput>
+      </UFormField>
 
-      <NButton type="primary" :loading="loading" block @click="onSubmit">
+      <UButton block size="lg" :loading="loading" @click="onSubmit">
         登录
-      </NButton>
-    </NForm>
-  </NCard>
+      </UButton>
+    </div>
+  </UCard>
 </template>

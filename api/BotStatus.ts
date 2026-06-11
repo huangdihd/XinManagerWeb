@@ -23,4 +23,5 @@ export interface BotStatus {
     username: string;
     server: string;
     available: boolean;
+    worldViewerAvailable: boolean;
 }

@@ -15,12 +15,11 @@
  *   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-import http from "./http";
-
-export async function getbbtt(){
-    return http.get('/bbtt')
-}
-
-export async function updatebbtt(){
-    return http.get('/bbtt/update')
-}
+export default defineAppConfig({
+    ui: {
+        colors: {
+            primary: 'emerald',
+            neutral: 'slate'
+        }
+    }
+})

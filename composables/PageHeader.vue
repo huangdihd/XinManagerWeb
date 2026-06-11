@@ -16,26 +16,20 @@
   -->
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { textToHTML, cleanCodes } from '@sfirew/minecraft-motd-parser'
-
-const props = defineProps<{
-  text: string
-  ampPrefix?: boolean
-  clean?: boolean
+defineProps<{
+  title: string
+  subtitle?: string
 }>()
-
-const html = computed(() => {
-  if (!props.text) return ''
-  const raw = props.ampPrefix ? props.text.replace(/&([0-9a-fk-or])/gi, '§$1') : props.text
-  return props.clean ? cleanCodes(raw) : textToHTML(raw)
-})
 </script>
 
 <template>
-  <div class="mc-text" v-html="html"></div>
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <h2 class="text-2xl font-bold tracking-tight text-highlighted">{{ title }}</h2>
+      <p v-if="subtitle" class="mt-1 text-sm text-muted">{{ subtitle }}</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <slot />
+    </div>
+  </div>
 </template>
-
-<style scoped>
-.mc-text { white-space: pre-wrap; line-height: 1.4; }
-</style>

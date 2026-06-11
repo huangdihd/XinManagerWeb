@@ -18,45 +18,42 @@
 <script setup lang="ts">
 
 import ThemeSwitcher from "~~/composables/ThemeSwitcher.vue";
-import {NCard, NSpace, NFormItem, NInput, NButton, NForm, NIcon} from "naive-ui";
-import {Eye, EyeOff, LogoGithub} from "@vicons/ionicons5";
+import PageHeader from "~~/composables/PageHeader.vue";
+import ConfirmModal from "~~/composables/ConfirmModal.vue";
 import { useRouter } from "vue-router";
 import { logout } from "~~/api/auth";
-import { useDialog } from "naive-ui";
 import { changePassword } from "~~/api/auth";
-import { getConfig, patchBbttFetchInterval, patchBotsFetchInterval, resetConfig } from "~~/api/config";
-import {useConfig} from "~~/composables/useConfig";
+import { getConfig, patchBotsFetchInterval, resetConfig } from "~~/api/config";
+import { useConfig } from "~~/composables/useConfig";
 
-const bbtt_fetch_interval = ref(10000)
 const bots_fetch_interval = ref(10000)
 const password = ref("")
 const showPassword = ref(false)
-const loading = ref(false)
+
+const showLogoutConfirm = ref(false)
+const showResetConfirm = ref(false)
 
 const router = useRouter()
-const dialog = useDialog()
+const toast = useToast()
 const config = useConfig()
 
-function onLogout() {
-  dialog.warning({
-    title: "确认退出登录吗？",
-    content: "退出登录后，您需要重新登录才能继续使用该面板。",
-    positiveText: "退出登录",
-    negativeText: "取消",
-    onPositiveClick: async () => {
-      try {
-        await logout()
-        await router.push("/login")
-      } catch (error) {
-        dialog.error({
-          title: "退出登录失败",
-          content: error?.response?.data?.message || error?.message || "退出登录失败",
-          positiveText: "确定",
-        })
-        console.error("退出登录失败", error)
-      }
-    }
+function errorToast(title: string, e: any) {
+  toast.add({
+    title,
+    description: e?.response?.data?.message || e?.message || title,
+    color: 'error',
+    icon: 'i-lucide-circle-x'
   })
+}
+
+async function onLogout() {
+  try {
+    await logout()
+    await router.push("/login")
+  } catch (error) {
+    errorToast("退出登录失败", error)
+    console.error("退出登录失败", error)
+  }
 }
 
 async function onChangePassword() {
@@ -64,195 +61,189 @@ async function onChangePassword() {
     await changePassword(password.value)
   }
   catch (e) {
-    dialog.error({
-      title: "修改失败",
-      content: e?.response?.data?.message || e?.message || "修改失败",
-      positiveText: "确定",
-    })
+    errorToast("修改失败", e)
     return
   }
-  dialog.success({
+  toast.add({
     title: "修改成功",
-    content: "密码修改成功，您需要重新登录才能继续使用该面板。",
-    positiveText: "确定",
-    onPositiveClick: async () => {
-      try {
-        await logout()
-        await router.push("/login")
-      } catch (error) {
-        console.error("退出登录失败", error)
-      }
-    }
+    description: "密码修改成功，请重新登录。",
+    color: 'success',
+    icon: 'i-lucide-circle-check'
   })
-}
-
-async function onChangeBbttFetchInterval() {
   try {
-    await patchBbttFetchInterval(bbtt_fetch_interval.value)
-  }
-  catch (e) {
-    dialog.error({
-      title: "修改失败",
-      content: e?.response?.data?.message || e?.message || "修改失败",
-      positiveText: "确定",
-    })
+    await logout()
+    await router.push("/login")
+  } catch (error) {
+    console.error("退出登录失败", error)
   }
 }
 
 async function onChangeBotsFetchInterval() {
   try {
-    await patchBotsFetchInterval(bots_fetch_interval.value)
+    await patchBotsFetchInterval(Number(bots_fetch_interval.value))
     const config = await getConfig()
-    bbtt_fetch_interval.value = config.bbtt_fetch_interval
     bots_fetch_interval.value = config.bots_fetch_interval
+    toast.add({ title: "已保存", color: 'success', icon: 'i-lucide-circle-check' })
   }
   catch (e) {
-    dialog.error({
-      title: "修改失败",
-      content: e?.response?.data?.message || e?.message || "修改失败",
-      positiveText: "确定",
-    })
+    errorToast("修改失败", e)
   }
 }
 
 async function onReset() {
-  dialog.warning({
-    title: "确认重置吗？",
-    content: "重置后，所有配置将恢复为默认值。",
-    positiveText: "重置",
-    negativeText: "取消",
-    onPositiveClick: async () => {
-      try {
-        await resetConfig()
-      }
-      catch (e) {
-        dialog.error({
-          title: "重置失败",
-          content: e?.response?.data?.message || e?.message || "重置失败",
-          positiveText: "确定",
-        })
-      }
-    }
-  })
+  try {
+    await resetConfig()
+    toast.add({ title: "已重置所有设置", color: 'success', icon: 'i-lucide-circle-check' })
+  }
+  catch (e) {
+    errorToast("重置失败", e)
+  }
 }
 
 onMounted(() => {
-  bbtt_fetch_interval.value = config.value.bbtt_fetch_interval
   bots_fetch_interval.value = config.value.bots_fetch_interval
 })
 
 </script>
 
 <template>
-  <NSpace style="gap: 16px;width: 100%;padding: 24px;height: calc(100vh - 48px);overflow: auto" vertical>
-    <NCard style="box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12)">
-      <h3 style="margin: 0"><strong>设置</strong></h3>
-    </NCard>
-    <NCard>
+  <div class="mx-auto flex w-full max-w-3xl flex-col gap-5 p-6 lg:p-8">
+    <PageHeader title="设置" subtitle="面板外观、数据与安全配置" />
+
+    <UCard>
       <template #header>
-        <strong>外观设置</strong>
+        <h3 class="font-semibold text-highlighted">外观设置</h3>
       </template>
-      主题
-      <ThemeSwitcher />
-    </NCard>
-    <NCard>
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="text-sm font-medium text-default">深色模式</p>
+          <p class="mt-0.5 text-xs text-muted">切换面板的明暗主题</p>
+        </div>
+        <ThemeSwitcher />
+      </div>
+    </UCard>
+
+    <UCard>
       <template #header>
-        <strong>数据更新设置</strong>
+        <h3 class="font-semibold text-highlighted">数据更新设置</h3>
       </template>
-      <NForm ref="formRef" :model="{ bbtt_fetch_interval, bots_fetch_interval }" :rules="rules" size="large" label-placement="top">
-        <NFormItem label="2b2t.xin数据更新间隔" path="bbtt_fetch_interval">
-          <NInput
-              v-model:value="bbtt_fetch_interval"
-              type="text"
-              placeholder="单位：毫秒"
-              @keyup.enter="onChangeBbttFetchInterval"
-              style="width: 50%"
+      <div class="flex flex-col gap-5">
+        <UFormField label="Bots数据更新间隔" help="单位：毫秒">
+          <div class="flex gap-2">
+            <UInput
+                v-model="bots_fetch_interval"
+                type="number"
+                class="w-full max-w-60"
+                placeholder="单位：毫秒"
+                @keyup.enter="onChangeBotsFetchInterval"
+            />
+            <UButton color="neutral" variant="soft" @click="onChangeBotsFetchInterval">保存</UButton>
+          </div>
+        </UFormField>
+      </div>
+    </UCard>
+
+    <UCard>
+      <template #header>
+        <h3 class="font-semibold text-highlighted">安全设置</h3>
+      </template>
+      <div class="flex flex-col gap-5">
+        <UFormField label="修改密码" help="修改成功后需要重新登录">
+          <div class="flex gap-2">
+            <UInput
+                v-model="password"
+                class="w-full max-w-60"
+                :type="showPassword ? 'text' : 'password'"
+                placeholder="输入新密码"
+                @keyup.enter="onChangePassword"
+            >
+              <template #trailing>
+                <UButton
+                    variant="link"
+                    color="neutral"
+                    size="sm"
+                    :icon="showPassword ? 'i-lucide-eye-off' : 'i-lucide-eye'"
+                    :aria-label="showPassword ? '隐藏密码' : '显示密码'"
+                    @click="showPassword = !showPassword"
+                />
+              </template>
+            </UInput>
+            <UButton @click="onChangePassword">修改密码</UButton>
+          </div>
+        </UFormField>
+        <USeparator />
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-sm font-medium text-default">退出登录</p>
+            <p class="mt-0.5 text-xs text-muted">退出后需要重新输入管理密码</p>
+          </div>
+          <UButton color="error" variant="soft" icon="i-lucide-log-out" @click="showLogoutConfirm = true">
+            退出登录
+          </UButton>
+        </div>
+      </div>
+    </UCard>
+
+    <UCard>
+      <template #header>
+        <h3 class="font-semibold text-highlighted">重置设置</h3>
+      </template>
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="text-sm font-medium text-default">重置所有设置</p>
+          <p class="mt-0.5 text-xs text-muted">所有配置将恢复为默认值，此操作不可撤销</p>
+        </div>
+        <UButton color="error" icon="i-lucide-rotate-ccw" @click="showResetConfirm = true">
+          重置
+        </UButton>
+      </div>
+    </UCard>
+
+    <UCard>
+      <template #header>
+        <h3 class="font-semibold text-highlighted">关于</h3>
+      </template>
+      <div class="flex flex-col gap-2 text-sm text-default">
+        <p>本项目使用 GPLv3 协议开源</p>
+        <div class="flex items-center gap-2">
+          <span class="text-muted">作者:</span>
+          <UButton
+              to="https://github.com/huangdihd"
+              target="_blank"
+              variant="link"
+              color="neutral"
+              class="p-0"
           >
-          </NInput>
-        </NFormItem>
-
-        <NButton type="primary" :loading="loading" @click="onChangeBbttFetchInterval">
-          修改间隔
-        </NButton>
-
-        <NFormItem style="margin-top: 16px;" label="Bots数据更新间隔" path="bots_fetch_interval">
-          <NInput
-              v-model:value="bots_fetch_interval"
-              type="text"
-              placeholder="单位：毫秒"
-              @keyup.enter="onChangeBotsFetchInterval"
-              style="width: 50%"
+            huangdihd
+          </UButton>
+        </div>
+        <div>
+          <UButton
+              to="https://github.com/huangdihd/xinManager"
+              target="_blank"
+              icon="i-lucide-github"
+              color="neutral"
+              variant="soft"
           >
-          </NInput>
-        </NFormItem>
+            GitHub
+          </UButton>
+        </div>
+      </div>
+    </UCard>
+  </div>
 
-        <NButton type="primary" :loading="loading" @click="onChangeBotsFetchInterval">
-          修改间隔
-        </NButton>
-      </NForm>
-    </NCard>
-    <NCard>
-      <template #header>
-        <strong>安全设置</strong>
-      </template>
-      <NForm ref="formRef" :model="{ password }" :rules="rules" size="large" label-placement="top">
-        <NFormItem label="修改密码" path="password">
-          <NInput
-              v-model:value="password"
-              :type="showPassword ? 'text' : 'password'"
-              placeholder="输入新密码"
-              @keyup.enter="onChangePassword"
-              style="width: 50%"
-          >
-            <template #suffix>
-              <NButton text @click="showPassword = !showPassword">
-                <NIcon>
-                  <component :is="showPassword ? EyeOff : Eye" />
-                </NIcon>
-              </NButton>
-            </template>
-          </NInput>
-        </NFormItem>
-
-        <NButton type="primary" :loading="loading" @click="onChangePassword">
-          修改密码
-        </NButton>
-      </NForm>
-      <p>退出登录</p>
-      <NButton type="error" @click="onLogout">
-        退出登录
-      </NButton>
-    </NCard>
-    <NCard>
-      <template #header>
-        <strong>重置设置</strong>
-      </template>
-      <NButton type="error" @click="onReset">
-        重置所有设置
-      </NButton>
-    </NCard>
-
-    <NCard style="margin-bottom: 16px">
-      <template #header>
-        <strong>关于</strong>
-      </template>
-      <p>本项目使用GPLv3协议开源</p>
-      <p>作者: <NButton tag="a" href="https://github.com/huangdihd" target="_blank" quaternary>
-        huangdihd
-      </NButton></p>
-      <NButton tag="a" href="https://github.com/huangdihd/xinManager" target="_blank" quaternary>
-        <template #icon>
-          <NIcon :size="20" color="#24292f">
-            <LogoGithub />
-          </NIcon>
-        </template>
-        GitHub
-      </NButton>
-    </NCard>
-
-  </NSpace>
+  <ConfirmModal
+      v-model:open="showLogoutConfirm"
+      title="确认退出登录吗？"
+      content="退出登录后，您需要重新登录才能继续使用该面板。"
+      confirm-text="退出登录"
+      @confirm="onLogout"
+  />
+  <ConfirmModal
+      v-model:open="showResetConfirm"
+      title="确认重置吗？"
+      content="重置后，所有配置将恢复为默认值。"
+      confirm-text="重置"
+      @confirm="onReset"
+  />
 </template>
-
-<style scoped>
-
-</style>

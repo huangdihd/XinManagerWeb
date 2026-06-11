@@ -17,15 +17,11 @@
 
 <script setup lang="ts">
 
-import { NCard, NSpace, NGrid, NGridItem } from "naive-ui";
-import { getbbtt } from "~~/api/bbtt";
 import { getPerformance } from "~~/api/performance";
-import McText from "~~/composables/McText.vue";
+import PageHeader from "~~/composables/PageHeader.vue";
 import { getBots } from "~~/api/bot";
 import { useConfig } from "~~/composables/useConfig";
 
-
-const serverInfo = ref(null)
 
 const TotalBotCount = ref(0)
 const AvailableBotCount = ref(0)
@@ -36,13 +32,16 @@ const memoryUsage = ref(0)
 
 const config = useConfig()
 
-async function refreshServerInfo() {
-  try {
-    serverInfo.value = await getbbtt()
-  } catch (e) {
-    serverInfo.value = null
-  }
-  console.log(serverInfo.value)
+const botStats = computed(() => [
+  { label: '已进入游戏', value: JoinedBotCount.value },
+  { label: '可用', value: AvailableBotCount.value },
+  { label: '总数', value: TotalBotCount.value }
+])
+
+function usageColor(value: number) {
+  if (value >= 90) return 'error'
+  if (value >= 70) return 'warning'
+  return 'primary'
 }
 
 async function refreshBotCount() {
@@ -54,32 +53,25 @@ async function refreshBotCount() {
     if (bot.available) {
       AvailableBotCount.value++
     }
-    if (bot.server === 'Xin') {
+    if (bot.server === 'Game') {
       JoinedBotCount.value++
     }
   }
-  console.log(TotalBotCount.value, AvailableBotCount.value, JoinedBotCount.value)
 }
 
 async function refreshPerformance() {
   const performance = await getPerformance()
   cpuUsage.value = performance.cpu
   memoryUsage.value = performance.memory
-  console.log(performance)
 }
 
 
-let bbttTimerId: number | undefined
 let botsTimerId: number | undefined
 
 
 onMounted(() => {
-  refreshServerInfo()
   refreshBotCount()
   refreshPerformance()
-  bbttTimerId = window.setInterval(() => {
-    refreshServerInfo()
-  }, config.value.bbtt_fetch_interval)
   botsTimerId = window.setInterval(() => {
     refreshBotCount()
     refreshPerformance()
@@ -87,13 +79,9 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  if (bbttTimerId !== undefined) {
-    clearInterval(bbttTimerId)
-    bbttTimerId = undefined
-  }
   if (botsTimerId !== undefined) {
     clearInterval(botsTimerId)
-    bbttTimerId = undefined
+    botsTimerId = undefined
   }
 })
 
@@ -101,52 +89,37 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <NSpace style="gap: 16px;width: 100%;padding: 24px;height: calc(100vh - 48px);overflow: auto" vertical>
-    <NCard style="box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12)">
-      <h3 style="margin: 0"><strong>首页</strong></h3>
-    </NCard>
-    <NGrid style="margin-top: -3px;padding-top: 3px" :cols="3" x-gap="16" y-gap="16">
-      <NGridItem>
-        <NCard style="height: 100%;box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12)">
-          <template #header>
-            <strong>xin服状态</strong>
-          </template>
-          <div v-if="serverInfo" style="border-radius: 3px;background: rgba(0, 0, 0, 0.8);padding: 6px;user-select: none;display: flex;align-items: center">
-            <img style="-webkit-user-drag: none;height: 150px" :src="serverInfo.favicon" alt="favicon" />
-            <McText :text="serverInfo.description.text" />
-            <NSpace style="margin-left: 8px;color: white" vertical>
-              <div>当前玩家人数： {{serverInfo?.players?.online}}</div>
-              <McText clean :text="serverInfo.players?.sample?.[0]?.name" />
-            </NSpace>
+  <div class="flex flex-col gap-5 p-6 lg:p-8">
+    <PageHeader title="首页" subtitle="机器人与主机运行概览" />
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <UCard>
+        <template #header>
+          <h3 class="font-semibold text-highlighted">机器人在线状态</h3>
+        </template>
+        <div class="flex select-none items-center justify-around gap-4 py-2">
+          <div v-for="stat in botStats" :key="stat.label" class="flex flex-col items-center gap-1">
+            <span class="text-4xl font-bold tabular-nums text-highlighted">{{ stat.value }}</span>
+            <span class="text-xs text-muted">{{ stat.label }}</span>
           </div>
-          <p v-else style="user-select: none;color: dimgray;">加载中...</p>
-
-        </NCard>
-      </NGridItem>
-      <NGridItem>
-        <NCard style="height: 100%;box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12)">
-          <template #header>
-            <strong>机器人在线状态</strong>
-          </template>
-          <p style="user-select: none;color: gray;margin: -8px 0;">已加入xin服/可用/总数</p>
-          <p style="user-select: none;font-size: 100px;margin: 0">{{JoinedBotCount}}/{{AvailableBotCount}}/{{TotalBotCount}}</p>
-        </NCard>
-      </NGridItem>
-      <NGridItem>
-        <NCard style="height: 100%;box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12)">
-          <template #header>
-            <strong>面板所在主机性能数据</strong>
-          </template>
-          <p style="user-select: none;color: gray;margin: -8px 0;">CPU占用率</p>
-          <p style="user-select: none;font-size: 50px;margin: 0">{{cpuUsage.toFixed(2)}}%</p>
-          <p style="user-select: none;color: gray;margin: -8px 0;">内存占用率</p>
-          <p style="user-select: none;font-size: 50px;margin: 0">{{memoryUsage.toFixed(2)}}%</p>
-        </NCard>
-      </NGridItem>
-    </NGrid>
-
-  </NSpace>
+        </div>
+      </UCard>
+      <UCard>
+        <template #header>
+          <h3 class="font-semibold text-highlighted">面板所在主机性能</h3>
+        </template>
+        <div class="flex select-none flex-col gap-5 py-1">
+          <div class="flex items-center gap-4">
+            <span class="w-10 shrink-0 text-sm text-muted">CPU</span>
+            <UProgress :model-value="cpuUsage" :max="100" :color="usageColor(cpuUsage)" size="lg" />
+            <span class="w-16 shrink-0 text-right text-sm font-medium tabular-nums">{{ cpuUsage.toFixed(1) }}%</span>
+          </div>
+          <div class="flex items-center gap-4">
+            <span class="w-10 shrink-0 text-sm text-muted">内存</span>
+            <UProgress :model-value="memoryUsage" :max="100" :color="usageColor(memoryUsage)" size="lg" />
+            <span class="w-16 shrink-0 text-right text-sm font-medium tabular-nums">{{ memoryUsage.toFixed(1) }}%</span>
+          </div>
+        </div>
+      </UCard>
+    </div>
+  </div>
 </template>
-
-<style scoped>
-</style>

@@ -21,7 +21,6 @@ import {onMounted, watch} from "vue";
 
 export const useConfig = () => {
     const config = useState<Config>('config', () => ({
-        bbtt_fetch_interval: 10000,
         bots_fetch_interval: 10000,
     }))
 

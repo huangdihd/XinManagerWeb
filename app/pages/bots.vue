@@ -18,18 +18,18 @@
 <script setup lang="ts">
 import {getBots, deleteBot} from "~~/api/bot";
 import BotCard from "~~/composables/BotCard.vue";
-import { CloseCircleOutline, TrashBinOutline } from "@vicons/ionicons5";
-import { NCard, NGrid, NGridItem, NButton, NIcon, NSpace } from "naive-ui";
+import PageHeader from "~~/composables/PageHeader.vue";
 import BotCreator from "~~/composables/BotCreator.vue";
+import ConfirmModal from "~~/composables/ConfirmModal.vue";
 import type {BotStatus} from "~~/api/BotStatus";
-import { useDialog } from "naive-ui";
 import { useConfig } from "~~/composables/useConfig"
 
 const data = ref([])
 
 const showCreateDialog = ref(false)
+const showDeleteConfirm = ref(false)
+const pendingDelete = ref<BotStatus | null>(null)
 
-const dialog = useDialog()
 const config = useConfig()
 
 let timerId: number | undefined
@@ -57,89 +57,66 @@ async function refresh() {
 
 function afterCreate(bot: BotStatus) {
   showCreateDialog.value = false;
-  getBots()
   refresh()
 }
 
 function onDeleteBot(bot: BotStatus) {
-  dialog.warning({
-    title: '操作确认',
-    content: '你确定要删除Bot ' + bot?.username + ' 吗？',
-    positiveText: '确定',
-    negativeText: '取消',
-    onPositiveClick: async () => {
-      await deleteBot(bot.id)
-      await refresh()
-    }
-  })
+  pendingDelete.value = bot
+  showDeleteConfirm.value = true
+}
+
+async function confirmDelete() {
+  if (!pendingDelete.value) return
+  await deleteBot(pendingDelete.value.id)
+  pendingDelete.value = null
+  await refresh()
 }
 </script>
 
 <template>
-  <div class="CreateDialogMask" v-show="showCreateDialog" >
-    <div class='CreateDialog'>
-      <NButton type="error" ghost quaternary style="float: right;margin-bottom: -35px;margin-right: -7.5px;z-index: 2"
-          @click="showCreateDialog = false"
-               title="关闭窗口"
-      >
-        <template #icon>
-          <NIcon><CloseCircleOutline /></NIcon>
-        </template>
-      </NButton>
-      <BotCreator @afterCreate="afterCreate" />
+  <div class="flex flex-col gap-5 p-6 lg:p-8">
+    <PageHeader title="Bot管理" subtitle="管理已接入面板的机器人">
+      <UButton icon="i-lucide-refresh-cw" color="neutral" variant="soft" @click="refresh">
+        刷新
+      </UButton>
+      <UButton icon="i-lucide-plus" @click="showCreateDialog = true">
+        添加Bot
+      </UButton>
+    </PageHeader>
+
+    <div v-if="data.length === 0" class="flex flex-col items-center gap-3 py-24 text-muted">
+      <UIcon name="i-lucide-bot" class="size-12 opacity-40" />
+      <p class="text-sm">还没有Bot，点击右上角「添加Bot」接入一个吧</p>
     </div>
-  </div>
-  <NSpace style="gap: 16px;width: 100%;padding: 24px;height: calc(100vh - 48px);overflow: auto" vertical>
-    <NCard style="box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12)">
-      <h3 style="margin: 0"><strong>Bot管理</strong></h3>
-    </NCard>
-    <div style="float: right">
-      <NButton style="margin-right: 12px" @click="refresh">刷新</NButton>
-      <NButton @click="showCreateDialog = true" type="primary">添加Bot</NButton>
-    </div>
-    <NGrid style="margin-top: -3px;padding-top: 3px" :cols="3" x-gap="16" y-gap="16">
-      <NGridItem class="BotCard"  v-for="bot in data" :key="bot.id">
-        <NButton type="error" ghost style="--n-border-focus: none;--n-border-pressed: none;--n-border: none;--n-border-hover: none;float: right;margin-bottom: -35px;margin-right: -7.5px;z-index: 2"
-                 @click="onDeleteBot(bot)"
-                 title="删除"
-        >
-          <template #icon>
-            <NIcon><TrashBinOutline /></NIcon>
-          </template>
-        </NButton>
-        <a target="_blank" style="text-decoration: none" :href="`/bot/${bot.id}`">
+    <div v-else class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div v-for="bot in data" :key="bot.id" class="group relative transition-transform duration-200 hover:-translate-y-0.5">
+        <UButton
+            class="absolute right-3 top-4 z-10 opacity-0 transition-opacity duration-200 focus-visible:opacity-100 group-hover:opacity-100"
+            icon="i-lucide-trash-2"
+            color="error"
+            variant="soft"
+            size="sm"
+            title="删除"
+            @click.prevent.stop="onDeleteBot(bot)"
+        />
+        <a target="_blank" class="block no-underline" :href="`/bot/${bot.id}`">
           <BotCard :bot="bot" />
         </a>
-      </NGridItem>
-    </NGrid>
-  </NSpace>
+      </div>
+    </div>
+  </div>
+
+  <UModal v-model:open="showCreateDialog">
+    <template #content>
+      <BotCreator @afterCreate="afterCreate" />
+    </template>
+  </UModal>
+
+  <ConfirmModal
+      v-model:open="showDeleteConfirm"
+      title="操作确认"
+      :content="`你确定要删除Bot ${pendingDelete?.username ?? pendingDelete?.url ?? ''} 吗？`"
+      confirm-text="删除"
+      @confirm="confirmDelete"
+  />
 </template>
-
-
-<style scoped>
-
-.BotCard {
-  transition: all 0.2s ease;
-}
-
-.BotCard:hover {
-  cursor: pointer;
-  transform: translateY(-2px);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.15);
-}
-.CreateDialog {
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 1;
-}
-.CreateDialogMask {
-  position: fixed;
-  z-index: 9999;
-  width: 100vw;
-  height: 100vh;
-  background-color: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(1px);
-}
-</style>

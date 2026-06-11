@@ -17,9 +17,6 @@
 
 <script setup lang="ts">
 import SideBar from "~~/composables/SideBar.vue";
-import { NConfigProvider, NLayout, NDialogProvider, NMessageProvider } from 'naive-ui'
-import { lightTheme, darkTheme } from 'naive-ui'
-import { useTheme } from '../composables/useTheme.ts'
 import { useRoute } from "vue-router"
 import { ref } from 'vue'
 import { check } from '~~/api/auth'
@@ -32,8 +29,6 @@ const noSidebar = computed(() => route.meta?.hideSidebar === true)
 
 const noAuth = computed(() => route.meta?.noAuth === true)
 
-const theme = useTheme()
-
 onMounted(() => {
   isLoading.value = false
   if (import.meta.env.BROWSER && !noAuth.value) check()
@@ -41,50 +36,15 @@ onMounted(() => {
 </script>
 
 <template>
-  <NConfigProvider :theme="theme === 'dark' ? darkTheme : lightTheme">
-    <NMessageProvider>
-    <NDialogProvider>
-      <NLayout has-sider style="height: 100vh">
-        <SideBar style="height: 100vh" v-if="!noSidebar" />
-        <div v-if="isLoading" class="loading-overlay">
-          <div class="loading-spinner"></div>
-        </div>
+  <UApp>
+    <div class="flex h-screen overflow-hidden bg-default text-default">
+      <SideBar v-if="!noSidebar" />
+      <div v-if="isLoading" class="fixed inset-0 z-[9999] flex items-center justify-center bg-default">
+        <div class="size-12 animate-spin rounded-full border-4 border-accented border-t-primary" />
+      </div>
+      <main class="min-w-0 flex-1 overflow-auto">
         <NuxtPage />
-      </NLayout>
-    </NDialogProvider>
-    </NMessageProvider>
-  </NConfigProvider>
+      </main>
+    </div>
+  </UApp>
 </template>
-
-<style scoped>
-.loading-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: rgb(255, 255, 255);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 9999;
-}
-
-.loading-spinner {
-  width: 50px;
-  height: 50px;
-  border: 5px solid #f3f3f3;
-  border-radius: 50%;
-  border-top: 5px solid #3498db;
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-.n-dialog__mask {
-  background-color: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(1px);
-}
-</style>
